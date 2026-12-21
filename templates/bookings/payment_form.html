@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Record Payment{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h3 class="fw-bold mb-0">Record Payment Installment</h3>
+    <p class="text-secondary small mb-0">
+      {{ booking.event.title }} &bull; {{ booking.vendor.business_name }}
+    </p>
+  </div>
+  <a href="{% url 'event_detail' booking.event.pk %}" class="btn btn-outline-secondary btn-sm">Back to Event</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="app-card p-4">
+      <h6 class="fw-bold text-uppercase text-secondary small mb-3">Booking Summary</h6>
+      <dl class="row small mb-3">
+        <dt class="col-6 text-secondary">Agreed Amount</dt>
+        <dd class="col-6 text-end fw-bold">₹{{ booking.agreed_amount|floatformat:2|intcomma }}</dd>
+        <dt class="col-6 text-secondary">Total Paid</dt>
+        <dd class="col-6 text-end text-success fw-semibold">₹{{ booking.advance_paid|floatformat:2|intcomma }}</dd>
+        <dt class="col-6 text-secondary">Balance Due</dt>
+        <dd class="col-6 text-end text-danger fw-bold">₹{{ booking.balance_due|floatformat:2|intcomma }}</dd>
+      </dl>
+
+      <form method="post">
+        {% csrf_token %}
+        {% if request.GET.next %}
+          <input type="hidden" name="next" value="{{ request.GET.next }}">
+        {% endif %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="text-danger small mt-1">{{ field.errors|striptags }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-accent w-100">Save Installment</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="app-card p-4">
+      <h5 class="fw-bold mb-3">Installment History</h5>
+      {% if payments %}
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light small text-secondary">
+              <tr>
+                <th>Date</th>
+                <th>Mode</th>
+                <th>Reference</th>
+                <th>Notes</th>
+                <th class="text-end">Amount</th>
+                <th class="text-end">Receipt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in payments %}
+                <tr>
+                  <td class="small">{{ p.payment_date }}</td>
+                  <td><span class="badge bg-light text-dark border">{{ p.get_mode_display }}</span></td>
+                  <td class="small text-secondary">{{ p.reference_no|default:"-" }}</td>
+                  <td class="small text-secondary">{{ p.notes|default:"-" }}</td>
+                  <td class="text-end fw-semibold text-success">₹{{ p.amount|floatformat:2|intcomma }}</td>
+                  <td class="text-end">
+                    <a href="{% url 'payment_receipt' p.pk %}" target="_blank" class="btn btn-sm btn-outline-dark py-0 px-2">
+                      <i class="bi bi-receipt me-1"></i>Receipt
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary small mb-0">No installments recorded yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

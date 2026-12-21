@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-0">
+      Overview Dashboard
+      {% if is_over_budget %}
+        <span class="badge bg-danger fs-6 ms-2 align-middle">Over Budget</span>
+      {% endif %}
+    </h3>
+    <p class="text-secondary small mb-0">
+      {% if selected_event %}
+        Showing analytics for <strong>{{ selected_event.title }}</strong>.
+      {% else %}
+        Live summary of events, budgets, and pending milestones.
+      {% endif %}
+    </p>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <form method="get" class="d-flex align-items-center gap-2">
+      <label for="eventFilter" class="form-label mb-0 small fw-semibold text-secondary text-nowrap">
+        Event:
+      </label>
+      <select id="eventFilter" name="event" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+        <option value="">All Events</option>
+        {% for ev in events_filter_list %}
+          <option value="{{ ev.pk }}" {% if selected_event_id == ev.pk|stringformat:"s" %}selected{% endif %}>
+            {{ ev.title }}
+          </option>
+        {% endfor %}
+      </select>
+      {% if selected_event %}
+         <a href="/" class="btn btn-sm btn-outline-secondary">Reset</a>
+      {% endif %}
+    </form>
+
+    <a href="{% url 'event_create' %}" class="btn btn-accent btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>New Event
+    </a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <div class="app-card p-3">
+      <div class="kpi-label">Total Events</div>
+      <div class="kpi-value mt-1">{{ total_events }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="app-card p-3">
+      <div class="kpi-label">Active (Planning / Confirmed)</div>
+      <div class="kpi-value mt-1">{{ active_events }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="app-card p-3">
+      <div class="kpi-label">Total Estimated Budget</div>
+      <div class="kpi-value mt-1">₹{{ total_budget|floatformat:2|intcomma }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="app-card p-3">
+      <div class="kpi-label">Pending Checklist Tasks</div>
+      <div class="kpi-value mt-1">{{ pending_tasks }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4 no-print">
+  <div class="col-lg-7">
+    <div class="app-card p-4">
+      <h6 class="fw-bold text-uppercase text-secondary small mb-3">Budget vs Spend Overview</h6>
+      <div style="height: 290px;">
+        <canvas id="budgetChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="app-card p-4">
+      <h6 class="fw-bold text-uppercase text-secondary small mb-3">Guest RSVP Breakdown</h6>
+      <div style="height: 290px;">
+        <canvas id="rsvpChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="app-card p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">Upcoming Events</h5>
+    <a href="{% url 'event_list' %}" class="small text-decoration-none fw-semibold">View all &rarr;</a>
+  </div>
+  {% if upcoming_events %}
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light small text-secondary">
+          <tr>
+            <th>Event</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Venue</th>
+            <th>Status</th>
+            <th class="text-end">Budget</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in upcoming_events %}
+            <tr>
+              <td><a href="{% url 'event_detail' event.pk %}" class="fw-semibold text-decoration-none text-dark">{{ event.title }}</a></td>
+              <td class="small text-secondary">{{ event.get_event_type_display }}</td>
+              <td class="small">{{ event.event_date }}</td>
+              <td class="small">{{ event.venue_name }}</td>
+              <td><span class="status-badge status-{{ event.status|lower }}">{{ event.get_status_display }}</span></td>
+              <td class="text-end fw-semibold">₹{{ event.estimated_budget|floatformat:2|intcomma }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-secondary small mb-0">No upcoming events scheduled yet.</p>
+  {% endif %}
+</div>
+
+{{ budget_chart_labels|json_script:"budget-labels" }}
+{{ budget_chart_values|json_script:"budget-values" }}
+{{ rsvp_chart_labels|json_script:"rsvp-labels" }}
+{{ rsvp_chart_values|json_script:"rsvp-values" }}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const budgetLabels = JSON.parse(document.getElementById("budget-labels").textContent);
+    const budgetValues = JSON.parse(document.getElementById("budget-values").textContent);
+    const rsvpLabels = JSON.parse(document.getElementById("rsvp-labels").textContent);
+    const rsvpValues = JSON.parse(document.getElementById("rsvp-values").textContent);
+
+    const budgetCtx = document.getElementById("budgetChart");
+    if (budgetCtx) {
+      new Chart(budgetCtx, {
+        type: "bar",
+        data: {
+          labels: budgetLabels,
+          datasets: [{
+            label: "Amount (₹)",
+            data: budgetValues,
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    const rsvpCtx = document.getElementById("rsvpChart");
+    if (rsvpCtx) {
+      new Chart(rsvpCtx, {
+        type: "doughnut",
+        data: {
+          labels: rsvpLabels,
+          datasets: [{
+            data: rsvpValues,
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false
+        }
+      });
+    }
+  });
+</script>
+{% endblock %}

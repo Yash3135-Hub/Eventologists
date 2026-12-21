@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}{{ event.title }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <h3 class="fw-bold mb-0">{{ event.title }}</h3>
+      <span class="status-badge status-{{ event.status|lower }}">{{ event.get_status_display }}</span>
+    </div>
+    <p class="text-secondary small mb-0">
+      {{ event.get_event_type_display }} &bull; {{ event.event_date }} &bull; {{ event.venue_name }}
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2 no-print">
+    <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm">
+      <i class="bi bi-printer me-1"></i>Print Report
+    </button>
+    <a href="{% url 'booking_create' %}?event={{ event.pk }}" class="btn btn-accent btn-sm">
+      <i class="bi bi-calendar-check me-1"></i>Book Vendor
+    </a>
+    <a href="{% url 'guest_create' %}?event={{ event.pk }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-person-plus me-1"></i>Add Guest
+    </a>
+    <a href="{% url 'event_update' event.pk %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-pencil me-1"></i>Edit
+    </a>
+    <a href="{% url 'event_list' %}" class="btn btn-outline-secondary btn-sm">All Events</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Left Column: Checklist, Bookings, Guests -->
+  <div class="col-lg-8">
+    <!-- 1. Planning Checklist -->
+    <div class="app-card p-4 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0">Planning Checklist</h5>
+        <span class="small text-secondary">{{ completed_tasks }}/{{ total_tasks }} completed ({{ progress_percent }}%)</span>
+      </div>
+      <div class="progress mb-4" style="height: 8px;">
+        <div class="progress-bar" role="progressbar" style="width: {{ progress_percent }}%; background-color: var(--brand-accent);"></div>
+      </div>
+
+      <form method="post" class="row g-2 mb-4 no-print">
+        {% csrf_token %}
+        <div class="col-md-6">{{ task_form.title }}</div>
+        <div class="col-md-3">{{ task_form.due_date }}</div>
+        <div class="col-md-2">{{ task_form.priority }}</div>
+        <div class="col-md-1 d-grid">
+          <button type="submit" class="btn btn-accent" title="Add Task"><i class="bi bi-plus-lg"></i></button>
+        </div>
+      </form>
+
+      {% if tasks %}
+        <div class="list-group list-group-flush">
+          {% for task in tasks %}
+            <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div class="d-flex align-items-center gap-3">
+                <form method="post" action="{% url 'toggle_task' event.pk task.pk %}" class="no-print">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm {% if task.is_completed %}btn-success{% else %}btn-outline-secondary{% endif %}">
+                    <i class="bi {% if task.is_completed %}bi-check-lg{% else %}bi-circle{% endif %}"></i>
+                  </button>
+                </form>
+                <div>
+                  <div class="fw-medium {% if task.is_completed %}text-decoration-line-through text-secondary{% endif %}">
+                    {{ task.title }}
+                  </div>
+                  <div class="small text-secondary">
+                    Priority: {{ task.get_priority_display }}
+                    {% if task.due_date %} &bull; Due: {{ task.due_date }}{% endif %}
+                  </div>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-secondary small mb-0">No checklist tasks yet. Add milestones above.</p>
+      {% endif %}
+    </div>
+
+    <!-- 2. Booked Vendors for This Event -->
+    <div class="app-card p-4 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Booked Vendors</h5>
+        <a href="{% url 'booking_create' %}?event={{ event.pk }}" class="small text-decoration-none fw-semibold no-print">+ Book Vendor</a>
+      </div>
+      {% if bookings %}
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light small text-secondary">
+              <tr>
+                <th>Vendor</th>
+                <th>Package</th>
+                <th class="text-end">Agreed</th>
+                <th class="text-end">Balance</th>
+                <th>Status</th>
+                <th class="text-end no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for b in bookings %}
+                <tr>
+                  <td><a href="{% url 'vendor_detail' b.vendor.pk %}" class="fw-semibold text-decoration-none">{{ b.vendor.business_name }}</a></td>
+                  <td class="small text-secondary">{{ b.service.name|default:"Custom" }}</td>
+                  <td class="text-end fw-semibold">₹{{ b.agreed_amount|floatformat:2|intcomma }}</td>
+                  <td class="text-end text-danger small">₹{{ b.balance_due|floatformat:2|intcomma }}</td>
+                  <td><span class="status-badge status-confirmed">{{ b.get_status_display }}</span></td>
+                  <td class="text-end no-print">
+                    <a href="{% url 'payment_create' b.pk %}?next={{ request.path }}" class="btn btn-sm btn-outline-success py-0 px-2">
+                      + Pay
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary small mb-0">No vendors booked for this event yet.</p>
+      {% endif %}
+    </div>
+
+    <!-- 3. Guest List for This Event -->
+    <div class="app-card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Guests ({{ confirmed_heads }} confirmed / {{ invited_heads }} invited heads)</h5>
+        <a href="{% url 'guest_create' %}?event={{ event.pk }}" class="small text-decoration-none fw-semibold no-print">+ Add Guest</a>
+      </div>
+      {% if guests %}
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light small text-secondary">
+              <tr>
+                <th>Name</th>
+                <th>Group</th>
+                <th>Heads</th>
+                <th>RSVP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for g in guests %}
+                <tr>
+                  <td class="fw-semibold">{{ g.full_name }}</td>
+                  <td class="small text-secondary">{{ g.get_group_display }}</td>
+                  <td class="small">{{ g.total_headcount }}</td>
+                  <td><span class="badge bg-light text-dark border">{{ g.get_rsvp_status_display }}</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-secondary small mb-0">No guests added for this event yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Column: Event Summary & Budget Snapshot -->
+  <div class="col-lg-4">
+    <div class="app-card p-4 mb-4">
+      <h6 class="fw-bold text-uppercase text-secondary small mb-3">Event Summary</h6>
+      <dl class="row small mb-0">
+        <dt class="col-5 text-secondary">Client</dt>
+        <dd class="col-7 fw-medium">{{ event.client.get_full_name|default:event.client.username }}</dd>
+
+        <dt class="col-5 text-secondary">Date</dt>
+        <dd class="col-7">{{ event.event_date }}</dd>
+
+        <dt class="col-5 text-secondary">Venue</dt>
+        <dd class="col-7">{{ event.venue_name }}</dd>
+
+        <dt class="col-5 text-secondary">Est. Guests</dt>
+        <dd class="col-7">{{ event.estimated_guests }}</dd>
+      </dl>
+      {% if event.notes %}
+        <hr>
+        <div class="small text-secondary mb-1 fw-semibold">Notes</div>
+        <p class="small mb-0">{{ event.notes }}</p>
+      {% endif %}
+    </div>
+
+    <div class="app-card p-4">
+      <h6 class="fw-bold text-uppercase text-secondary small mb-3">Budget Snapshot</h6>
+      <dl class="row small mb-0">
+        <dt class="col-6 text-secondary">Estimated Budget</dt>
+        <dd class="col-6 text-end fw-bold">₹{{ event.estimated_budget|floatformat:2|intcomma }}</dd>
+
+        <dt class="col-6 text-secondary">Booked Spend</dt>
+        <dd class="col-6 text-end fw-semibold">₹{{ booked_spend|floatformat:2|intcomma }}</dd>
+
+        <dt class="col-6 text-secondary">Advance Paid</dt>
+        <dd class="col-6 text-end text-success">₹{{ advance_paid|floatformat:2|intcomma }}</dd>
+
+        <dt class="col-6 text-secondary">Remaining Budget</dt>
+        <dd class="col-6 text-end fw-bold {% if remaining_budget < 0 %}text-danger{% else %}text-success{% endif %}">
+          ₹{{ remaining_budget|floatformat:2|intcomma }}
+        </dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<style>
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
+
+    nav,
+    .navbar,
+    .sidebar,
+    footer,
+    .no-print {
+      display: none !important;
+    }
+
+    body {
+      background: #ffffff !important;
+      color: #000000 !important;
+      font-size: 12px;
+    }
+
+    .container,
+    .container-fluid,
+    .col-lg-8,
+    .col-lg-4 {
+      width: 100% !important;
+      max-width: 100% !important;
+      flex: 0 0 100% !important;
+    }
+
+    .app-card {
+      box-shadow: none !important;
+      border: 1px solid #d0d7de !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    a {
+      color: #000000 !important;
+      text-decoration: none !important;
+    }
+  }
+</style>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Receipt #{{ payment.pk }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 no-print">
+  <div>
+    <h4 class="fw-bold mb-0">Payment Receipt #{{ payment.pk }}</h4>
+    <p class="text-secondary small mb-0">{{ booking.event.title }} &bull; {{ booking.vendor.business_name }}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" onclick="window.print()" class="btn btn-accent btn-sm">
+      <i class="bi bi-printer me-1"></i>Print Receipt
+    </button>
+    <a href="{% url 'payment_create' booking.pk %}" class="btn btn-outline-secondary btn-sm">Back to Ledger</a>
+  </div>
+</div>
+
+<div class="app-card p-5 mx-auto" style="max-width: 780px;">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-4 mb-4">
+    <div>
+      <h3 class="fw-bold mb-1">Eventologists</h3>
+      <div class="text-secondary small">Official Installment Receipt</div>
+    </div>
+    <div class="text-end small">
+      <div><strong>Receipt No:</strong> RCPT-{{ payment.pk|stringformat:"05d" }}</div>
+      <div><strong>Payment Date:</strong> {{ payment.payment_date }}</div>
+      <div><strong>Mode:</strong> {{ payment.get_mode_display }}</div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4 small">
+    <div class="col-md-6">
+      <div class="text-uppercase text-secondary fw-bold mb-1">Event & Client</div>
+      <div class="fw-semibold">{{ booking.event.title }}</div>
+      <div>{{ booking.event.venue_name }} &bull; {{ booking.event.event_date }}</div>
+    </div>
+    <div class="col-md-6">
+      <div class="text-uppercase text-secondary fw-bold mb-1">Vendor & Package</div>
+      <div class="fw-semibold">{{ booking.vendor.business_name }}</div>
+      <div>{{ booking.service.name|default:"Custom / General" }}</div>
+    </div>
+  </div>
+
+  <table class="table table-bordered align-middle mb-4">
+    <thead class="table-light small">
+      <tr>
+        <th>Description</th>
+        <th>Reference / UTR</th>
+        <th>Notes</th>
+        <th class="text-end">Amount Paid</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Installment Payment ({{ payment.get_mode_display }})</td>
+        <td class="small">{{ payment.reference_no|default:"-" }}</td>
+        <td class="small">{{ payment.notes|default:"-" }}</td>
+        <td class="text-end fw-bold text-success">₹{{ payment.amount|floatformat:2|intcomma }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="row justify-content-end">
+    <div class="col-md-6">
+      <dl class="row small mb-0">
+        <dt class="col-6 text-secondary">Agreed Amount</dt>
+        <dd class="col-6 text-end fw-semibold">₹{{ booking.agreed_amount|floatformat:2|intcomma }}</dd>
+        <dt class="col-6 text-secondary">Cumulative Paid</dt>
+        <dd class="col-6 text-end text-success fw-semibold">₹{{ booking.advance_paid|floatformat:2|intcomma }}</dd>
+        <dt class="col-6 text-secondary">Remaining Balance</dt>
+        <dd class="col-6 text-end text-danger fw-bold">₹{{ booking.balance_due|floatformat:2|intcomma }}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<style>
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 14mm;
+    }
+    nav, .navbar, .sidebar, footer, .no-print {
+      display: none !important;
+    }
+    body {
+      background: #ffffff !important;
+    }
+    .app-card {
+      box-shadow: none !important;
+      border: 1px solid #d0d7de !important;
+      max-width: 100% !important;
+    }
+  }
+</style>
+{% endblock %}
