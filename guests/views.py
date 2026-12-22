@@ -1,5 +1,7 @@
 import csv
+from datetime import datetime
 import io
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -10,6 +12,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
 from events.models import Event
 from .forms import GuestForm, PublicRSVPForm
 from .models import Guest
@@ -19,16 +22,25 @@ def _user_events(user):
     return Event.objects.filter(Q(client=user) | Q(planner=user))
 
 
-@login_required
-def guest_list(request):
-    user_events = _user_events(request.user)
+def _parse_date(val):
+    try:
+        return datetime.strptime(val, "%Y-%m-%d").date() if val else None
+    except ValueError:
+        return None
+
+
+def _filtered_guests_qs(request, user_events):
     event_id = request.GET.get("event", "").strip()
     rsvp = request.GET.get("rsvp", "").strip()
     q = request.GET.get("q", "").strip()
+    date_from = _parse_date(request.GET.get("date_from", "").strip())
+    date_to = _parse_date(request.GET.get("date_to", "").strip())
 
     guests = Guest.objects.filter(event__in=user_events).select_related("event")
-    if event_id:
-        guests = guests.filter(event_id=event_id)
+    if event_id.isdigit():
+        guests = guests.filter(event_id=int(event_id))
+    else:
+        event_id = ""
     if rsvp:
         guests = guests.filter(rsvp_status=rsvp)
     if q:
@@ -37,6 +49,20 @@ def guest_list(request):
             | Q(email__icontains=q)
             | Q(phone__icontains=q)
         )
+    if date_from:
+        guests = guests.filter(event__event_date__gte=date_from)
+    if date_to:
+        guests = guests.filter(event__event_date__lte=date_to)
+
+    return guests, event_id, rsvp, q, date_from, date_to
+
+
+@login_required
+def guest_list(request):
+    user_events = _user_events(request.user)
+    guests, event_id, rsvp, q, date_from, date_to = _filtered_guests_qs(
+        request, user_events
+    )
 
     confirmed_guests = guests.filter(
         rsvp_status__in=[Guest.RsvpStatus.CONFIRMED, Guest.RsvpStatus.ATTENDED]
@@ -57,6 +83,8 @@ def guest_list(request):
             "selected_event": event_id,
             "selected_rsvp": rsvp,
             "q": q,
+            "date_from": date_from.isoformat() if date_from else "",
+            "date_to": date_to.isoformat() if date_to else "",
             "rsvp_choices": Guest.RsvpStatus.choices,
             "total_invited_heads": total_invited_heads,
             "total_confirmed_heads": total_confirmed_heads,
@@ -67,14 +95,14 @@ def guest_list(request):
 @login_required
 def export_guests_csv(request):
     user_events = _user_events(request.user)
-    event_id = request.GET.get("event", "").strip()
-    rsvp = request.GET.get("rsvp", "").strip()
+    guests, event_id, _, _, _, _ = _filtered_guests_qs(request, user_events)
+    guest_rows = list(guests)
 
-    guests = Guest.objects.filter(event__in=user_events).select_related("event")
-    if event_id:
-        guests = guests.filter(event_id=event_id)
-    if rsvp:
-        guests = guests.filter(rsvp_status=rsvp)
+    confirmed_statuses = {Guest.RsvpStatus.CONFIRMED, Guest.RsvpStatus.ATTENDED}
+    total_heads = sum(g.total_headcount for g in guest_rows)
+    confirmed_heads = sum(
+        g.total_headcount for g in guest_rows if g.rsvp_status in confirmed_statuses
+    )
 
     filename = f"guests_event_{event_id}.csv" if event_id else "guests_all.csv"
     response = HttpResponse(content_type="text/csv; charset=utf-8")
@@ -94,7 +122,7 @@ def export_guests_csv(request):
         "Meal Preference",
     ])
 
-    for g in guests:
+    for g in guest_rows:
         meal_val = (
             g.get_meal_preference_display()
             if hasattr(g, "get_meal_preference_display")
@@ -112,42 +140,79 @@ def export_guests_csv(request):
             meal_val,
         ])
 
+    writer.writerow([
+        f"TOTAL (Rows: {len(guest_rows)})",
+        "",
+        "",
+        "",
+        "",
+        "",
+        total_heads,
+        f"Confirmed Heads: {confirmed_heads}",
+        "",
+    ])
+
     return response
 
 
 @login_required
 def export_guests_pdf(request):
     user_events = _user_events(request.user)
-    event_id = request.GET.get("event", "").strip()
-    rsvp = request.GET.get("rsvp", "").strip()
+    guests, event_id, rsvp, q, date_from, date_to = _filtered_guests_qs(
+        request, user_events
+    )
+    guest_rows = list(guests)
 
-    guests = Guest.objects.filter(event__in=user_events).select_related("event")
-    if event_id:
-        guests = guests.filter(event_id=event_id)
-    if rsvp:
-        guests = guests.filter(rsvp_status=rsvp)
+    confirmed_statuses = {Guest.RsvpStatus.CONFIRMED, Guest.RsvpStatus.ATTENDED}
+    total_heads = sum(g.total_headcount for g in guest_rows)
+    confirmed_heads = sum(
+        g.total_headcount for g in guest_rows if g.rsvp_status in confirmed_statuses
+    )
+
+    filter_parts = [
+        f"Event: {event_id or 'All'}",
+        f"RSVP: {rsvp or 'All'}",
+        f"Range: {date_from.isoformat() if date_from else 'All'} to {date_to.isoformat() if date_to else 'All'}",
+    ]
+    if q:
+        filter_parts.append(f"Search: {q}")
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
     elements = [
         Paragraph("Eventologists - Guest List", styles["Title"]),
+        Paragraph(" | ".join(filter_parts), styles["Normal"]),
         Spacer(1, 12),
     ]
 
     data = [["Event", "Guest Name", "Group", "Heads", "RSVP", "Meal"]]
-    for g in guests:
+    for g in guest_rows:
+        meal_val = (
+            g.get_meal_preference_display()
+            if hasattr(g, "get_meal_preference_display")
+            else (g.meal_preference or "Standard")
+        )
         data.append([
             g.event.title[:24] if g.event else "",
             g.full_name[:26],
             g.get_group_display()[:14],
             str(g.total_headcount),
             g.get_rsvp_status_display(),
-            (g.meal_preference or "Standard")[:18],
+            str(meal_val)[:18],
         ])
 
     if len(data) == 1:
         data.append(["-", "No guests found", "-", "0", "-", "-"])
+
+    data.append([
+        "TOTAL",
+        f"{len(guest_rows)} records",
+        "",
+        str(total_heads),
+        f"Conf: {confirmed_heads}",
+        "",
+    ])
 
     table = Table(data, repeatRows=1)
     table.setStyle(
@@ -155,14 +220,22 @@ def export_guests_pdf(request):
             [
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f2937")),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e5e7eb")),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
                 ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f9fafb")]),
+                ("ROWBACKGROUNDS", (0, 1), (-2, -1), [colors.white, colors.HexColor("#f9fafb")]),
                 ("PADDING", (0, 0), (-1, -1), 6),
             ]
         )
     )
     elements.append(table)
+    elements.append(Spacer(1, 10))
+    elements.append(
+        Paragraph(
+            f"<b>Summary:</b> Total Records: {len(guest_rows)} | Total Headcount: {total_heads} | Confirmed Heads: {confirmed_heads}",
+            styles["Normal"],
+        )
+    )
     doc.build(elements)
 
     filename = f"guests_event_{event_id}.pdf" if event_id else "guests_all.pdf"

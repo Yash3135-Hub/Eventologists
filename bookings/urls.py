@@ -9,4 +9,6 @@ urlpatterns = [
     path("<int:pk>/receipt/pdf/", views.booking_receipt_pdf, name="booking_receipt_pdf"),
     path("<int:booking_pk>/payments/add/", views.payment_create, name="payment_create"),
     path("payments/<int:payment_pk>/receipt/", views.payment_receipt, name="payment_receipt"),
+    path("bookings/export/csv/", views.export_bookings_csv, name="export_bookings_csv"),
+    path("bookings/export/pdf/", views.export_bookings_pdf, name="export_bookings_pdf"),
 ]
