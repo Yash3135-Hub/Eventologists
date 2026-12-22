@@ -48,31 +48,38 @@
           </table>
         </div>
       {% else %}
-        <p class="text-secondary small mb-0">No service packages listed yet. Add one using the form on the right.</p>
+        <p class="text-secondary small mb-0">No service packages listed yet.</p>
       {% endif %}
     </div>
   </div>
 
   <div class="col-lg-5">
     <div class="app-card p-4">
-      <h5 class="fw-bold mb-3">Add Service Package</h5>
-      <form method="post">
-        {% csrf_token %}
-        {% for field in service_form %}
-          <div class="mb-3">
-            {% if field.field.widget.input_type == "checkbox" %}
-              <div class="form-check">
+      {% if can_manage %}
+        <h5 class="fw-bold mb-3">Add Service Package</h5>
+        <form method="post">
+          {% csrf_token %}
+          {% for field in service_form %}
+            <div class="mb-3">
+              {% if field.field.widget.input_type == "checkbox" %}
+                <div class="form-check">
+                  {{ field }}
+                  <label class="form-check-label small fw-semibold">{{ field.label }}</label>
+                </div>
+              {% else %}
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
                 {{ field }}
-                <label class="form-check-label small fw-semibold">{{ field.label }}</label>
-              </div>
-            {% else %}
-              <label class="form-label small fw-semibold">{{ field.label }}</label>
-              {{ field }}
-            {% endif %}
-          </div>
-        {% endfor %}
-        <button type="submit" class="btn btn-accent w-100">Add Service</button>
-      </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-accent w-100">Add Service</button>
+        </form>
+      {% else %}
+        <h6 class="fw-bold mb-2">Catalog View Only</h6>
+        <p class="text-secondary small mb-0">
+          Only the vendor owner or an administrator can add or modify service packages for this vendor.
+        </p>
+      {% endif %}
     </div>
   </div>
 </div>
